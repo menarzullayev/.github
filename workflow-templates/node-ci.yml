@@ -5,6 +5,4 @@ on:
   pull_request:
 jobs:
   ci:
-    uses: menarzullayev/.github/.github/workflows/ci-node.yml@main
-    with:
-      node-version: "20"
+    uses: menarzullayev/.github/.github/workflows/ci-node.yml@v1
