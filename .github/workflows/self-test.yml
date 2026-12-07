@@ -1,0 +1,55 @@
+name: Self-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: python3 standards/check_versions.py --self-test
+      - run: uv run --no-project --with fluent.syntax==0.19.0 python scripts/test_scripts.py
+
+  # The behaviour older callers rely on (no lockfile of the new standard) must keep working.
+  fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write minimal legacy projects
+        run: |
+          mkdir -p py/tests node
+          printf 'import unittest\n\n\nclass T(unittest.TestCase):\n    def test_ok(self) -> None:\n        self.assertTrue(True)\n' > py/tests/test_ok.py
+          printf '{"name":"legacy","version":"1.0.0","private":true,"scripts":{"test":"node -e 0"}}\n' > node/package.json
+          printf '{"name":"legacy","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"legacy","version":"1.0.0"}}}\n' > node/package-lock.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: legacy-py
+          path: py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: legacy-node
+          path: node
+
+  legacy-python:
+    needs: fixtures
+    uses: ./.github/workflows/ci-python.yml
+    with:
+      source-artifact: legacy-py
+      standards-ref: ${{ github.sha }}
+      python-version: "3.12"
+      run-lint: false
+      test-command: python -m unittest discover -s tests
+
+  legacy-node:
+    needs: fixtures
+    uses: ./.github/workflows/ci-node.yml
+    with:
+      source-artifact: legacy-node
+      standards-ref: ${{ github.sha }}
+      node-version: "22"

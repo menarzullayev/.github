@@ -1,34 +1,31 @@
-# Reusable Python CI: ruff (lint + format check) + tests, on uv.
-# Call from a repo:
+# Reusable Python CI (v1).
 #   jobs:
 #     ci:
-#       uses: menarzullayev/.github/.github/workflows/ci-python.yml@main
+#       uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1
 #       with:
-#         python-version: "3.12"
-#         env-json: '{"BOT_TOKEN":"x","WEBHOOK_SECRET":"x"}'   # dummy env for import-time config
-#         test-command: "pytest -q"                            # default
+#         docker-build: true
 #
-# Works for a repo with pyproject.toml (uv sync), with requirements*.txt, or with neither
-# (standard library only). pytest is always installed, so plain unittest suites run too.
+# Two modes (input `mode`, default `auto`):
+#   standard  chosen when the working directory has uv.lock. uv sync --locked, ruff format + strict
+#             ruff, mypy --strict, pytest + diff coverage, uv build, pip-audit, gitleaks, required
+#             files, Fluent keys, central versions, optional docker build + smoke.
+#   legacy    chosen otherwise: ruff + tests, the behaviour older callers rely on.
 name: Reusable Python CI
 
 on:
   workflow_call:
     inputs:
       python-version:
-        description: Python version
+        description: "Python version (default: .python-version, else 3.14 standard / 3.12 legacy)"
         type: string
-        default: "3.12"
+        default: ""
       run-tests:
-        description: Run the tests
         type: boolean
         default: true
       run-lint:
-        description: Run ruff
         type: boolean
         default: true
       working-directory:
-        description: Directory to run in
         type: string
         default: "."
       env-json:
@@ -39,6 +36,62 @@ on:
         description: Command that runs the tests inside the job's virtual environment
         type: string
         default: "pytest -q"
+      mode:
+        description: auto | standard | legacy
+        type: string
+        default: "auto"
+      run-mypy:
+        type: boolean
+        default: true
+      coverage-source:
+        description: Directory measured by coverage
+        type: string
+        default: "src"
+      diff-cover-min:
+        description: Minimum coverage (percent) of new and changed lines
+        type: number
+        default: 80
+      required-files:
+        description: Check the tier-A repository files and local markdown links
+        type: boolean
+        default: true
+      fluent-check:
+        type: boolean
+        default: true
+      constraints-check:
+        type: boolean
+        default: true
+      run-audit:
+        type: boolean
+        default: true
+      pip-audit-args:
+        description: Extra pip-audit arguments, e.g. --ignore-vuln ID
+        type: string
+        default: ""
+      run-gitleaks:
+        type: boolean
+        default: true
+      docker-build:
+        type: boolean
+        default: false
+      smoke-env:
+        description: KEY=VALUE lines passed to the smoke container (dummy values only)
+        type: string
+        default: ""
+      smoke-port:
+        type: string
+        default: "8080"
+      smoke-path:
+        type: string
+        default: "/health"
+      standards-ref:
+        description: Ref of menarzullayev/.github that holds the check scripts and version policy
+        type: string
+        default: "v1"
+      source-artifact:
+        description: Test the contents of this artifact instead of the repository (template repos)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -46,13 +99,60 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
         working-directory: ${{ inputs.working-directory }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        if: inputs.source-artifact == ''
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        if: inputs.source-artifact != ''
+        with:
+          name: ${{ inputs.source-artifact }}
+
+      - name: Make the artifact a git repository
+        if: inputs.source-artifact != ''
+        working-directory: .
+        run: |
+          git init -q -b main
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "chore: sample"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: menarzullayev/.github
+          ref: ${{ inputs.standards-ref }}
+          path: .ci-shared
+
+      # Outside the workspace, so no linter or scanner of the caller sees these files.
+      - name: Move the shared scripts aside
+        working-directory: .
+        run: mv .ci-shared "$RUNNER_TEMP/shared"
+
+      - name: Detect mode
+        id: mode
+        env:
+          MODE: ${{ inputs.mode }}
+          PYTHON_INPUT: ${{ inputs.python-version }}
+        run: |
+          mode="$MODE"
+          if [ "$mode" = auto ]; then
+            if [ -f uv.lock ]; then mode=standard; else mode=legacy; fi
+          fi
+          python="$PYTHON_INPUT"
+          if [ -z "$python" ]; then
+            if [ -f .python-version ]; then python="$(head -n1 .python-version)"
+            elif [ "$mode" = standard ]; then python=3.14
+            else python=3.12; fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "python=$python" >> "$GITHUB_OUTPUT"
+          echo "Mode: $mode, Python: $python"
 
       # Read from an environment variable, never pasted into the script: a quote in a value
       # cannot break out of the command.
@@ -71,13 +171,36 @@ jobs:
           PY
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
-      - name: Install the project
+      - name: Required files and links
+        if: steps.mode.outputs.mode == 'standard' && inputs.required-files
+        run: python3 "$RUNNER_TEMP/shared/scripts/check_required_files.py" .
+
+      - name: Secret scan
+        if: steps.mode.outputs.mode == 'standard' && inputs.run-gitleaks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash "$RUNNER_TEMP/shared/scripts/gitleaks.sh"
+
+      - name: Central version policy
+        if: steps.mode.outputs.mode == 'standard' && inputs.constraints-check
+        run: python3 "$RUNNER_TEMP/shared/standards/check_versions.py" .
+
+      - name: Install the project (locked)
+        if: steps.mode.outputs.mode == 'standard'
+        env:
+          PYTHON: ${{ steps.mode.outputs.python }}
+        run: uv sync --locked --all-extras --python "$PYTHON"
+
+      - name: Install the project (legacy)
+        if: steps.mode.outputs.mode == 'legacy'
+        env:
+          PYTHON: ${{ steps.mode.outputs.python }}
         run: |
-          uv venv --python "${{ inputs.python-version }}" .venv
+          uv venv --python "$PYTHON" .venv
           if [ -f pyproject.toml ]; then
             uv sync --all-extras --dev
           else
@@ -87,16 +210,44 @@ jobs:
           fi
           uv pip install pytest
 
-      - name: Ruff lint
-        if: inputs.run-lint
-        run: uvx ruff check .
-
       - name: Ruff format check
-        if: inputs.run-lint
-        run: uvx ruff format --check .
+        if: steps.mode.outputs.mode == 'standard' && inputs.run-lint
+        run: uv run --no-sync ruff format --check .
+
+      - name: Ruff lint (strict set)
+        if: steps.mode.outputs.mode == 'standard' && inputs.run-lint
+        run: >-
+          uv run --no-sync ruff check
+          --extend-select E,F,W,I,N,UP,B,A,C4,SIM,S,ASYNC,RUF,PT,T20,DTZ,TID .
+
+      - name: Ruff (legacy)
+        if: steps.mode.outputs.mode == 'legacy' && inputs.run-lint
+        run: |
+          uvx ruff check .
+          uvx ruff format --check .
+
+      - name: Mypy strict
+        if: steps.mode.outputs.mode == 'standard' && inputs.run-mypy
+        run: uv run --no-sync mypy --strict
+
+      - name: Fluent keys
+        if: steps.mode.outputs.mode == 'standard' && inputs.fluent-check
+        run: >-
+          uv run --no-project --with fluent.syntax==0.19.0
+          python "$RUNNER_TEMP/shared/scripts/check_fluent.py" .
 
       - name: Tests
-        if: inputs.run-tests
+        if: steps.mode.outputs.mode == 'standard' && inputs.run-tests
+        env:
+          TEST_COMMAND: ${{ inputs.test-command }}
+          COVERAGE_SOURCE: ${{ inputs.coverage-source }}
+        run: |
+          export PYTEST_ADDOPTS="--import-mode=importlib --strict-markers --cov=$COVERAGE_SOURCE --cov-report=term --cov-report=xml:$RUNNER_TEMP/coverage.xml"
+          source .venv/bin/activate
+          bash -c "$TEST_COMMAND"
+
+      - name: Tests (legacy)
+        if: steps.mode.outputs.mode == 'legacy' && inputs.run-tests
         env:
           TEST_COMMAND: ${{ inputs.test-command }}
         run: |
@@ -107,3 +258,36 @@ jobs:
           # pytest exit 5: no tests were collected; a repo without tests is not a failure.
           if [ "$code" = 5 ] && [ "${TEST_COMMAND%% *}" = pytest ]; then code=0; fi
           exit "$code"
+
+      - name: Diff coverage
+        if: steps.mode.outputs.mode == 'standard' && inputs.run-tests
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          MINIMUM: ${{ inputs.diff-cover-min }}
+        run: |
+          if [ -z "$BASE_SHA" ] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "::notice::No base commit to compare with; diff coverage not applicable."
+            exit 0
+          fi
+          uvx diff-cover==12.0.0 "$RUNNER_TEMP/coverage.xml" --compare-branch="$BASE_SHA" --fail-under="$MINIMUM"
+
+      - name: Build
+        if: steps.mode.outputs.mode == 'standard'
+        run: uv build --out-dir "$RUNNER_TEMP/dist"
+
+      - name: Dependency audit
+        if: steps.mode.outputs.mode == 'standard' && inputs.run-audit
+        env:
+          AUDIT_ARGS: ${{ inputs.pip-audit-args }}
+        run: |
+          uv export --locked --all-extras --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/audit.txt" >/dev/null
+          read -r -a extra <<< "$AUDIT_ARGS"
+          uvx pip-audit==2.10.1 --disable-pip --require-hashes -r "$RUNNER_TEMP/audit.txt" "${extra[@]}"
+
+      - name: Docker build and smoke
+        if: steps.mode.outputs.mode == 'standard' && inputs.docker-build
+        env:
+          SMOKE_ENV: ${{ inputs.smoke-env }}
+          SMOKE_PORT: ${{ inputs.smoke-port }}
+          SMOKE_PATH: ${{ inputs.smoke-path }}
+        run: bash "$RUNNER_TEMP/shared/scripts/docker_smoke.sh"

@@ -5,6 +5,4 @@ on:
   pull_request:
 jobs:
   ci:
-    uses: menarzullayev/.github/.github/workflows/ci-python.yml@main
-    with:
-      python-version: "3.12"
+    uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1
