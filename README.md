@@ -43,3 +43,41 @@ jobs:
 
 > Dummy env for configs that read `.env` at import time is passed via the `env-json`
 > input (see `ci-python.yml`), so no more copy-pasting env blocks into every repo.
+
+## Migration preset: existing repositories
+
+A repository that is being moved to the standard in stages uses exactly these inputs, and removes each
+one in the stage named. Do not invent other switches; record a missing one as a problem to fix here.
+
+Python (`ci-python.yml@v1`):
+
+```yaml
+    with:
+      coverage-source: "."     # remove when the code moves to src/ (layout stage)
+      fluent-check: false      # remove with the Fluent stage
+      required-files: false    # remove with the documentation stage
+```
+
+Node/TypeScript (`ci-node.yml@v1`):
+
+```yaml
+    with:
+      fluent-check: false      # remove with the Fluent stage
+      required-files: false    # remove with the documentation stage
+```
+
+Serverless bots (no container) leave `docker-build` at its default, `false`.
+
+Before the first run of an existing flat Python repository:
+
+- `uv build` cannot package a single top-level module such as `bot.py`: add `src/<package>/__init__.py`
+  and `src/<package>/py.typed`.
+- Tests that import helpers (`from conftest import ...`) need `pythonpath = ["tests"]` in
+  `[tool.pytest.ini_options]`.
+- Uzbek apostrophes need `allowed-confusables` with U+2018 and U+2019 in `[tool.ruff.lint]`.
+- A script that reads files next to `__file__` reads from another place once it moves to `src/`:
+  decide the data directory explicitly and update the service unit.
+
+Legacy code that strict typescript-eslint would force to change behaviour (for example `||` to `??`)
+may switch off single rules, scoped to the legacy paths, with a comment that says why.
+
