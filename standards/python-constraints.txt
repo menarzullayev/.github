@@ -32,8 +32,9 @@ fastapi==0.165.2
 uvicorn==0.56.0
 cryptography==51.0.1
 
-# Retry, jobs, scheduling (decisions 0008.39a, 0008.39b, 0008.40c)
+# Retry, rate limit, jobs, scheduling (decisions 0008.39a, 0008.39b, 0008.40c, 0008.81, 0008.82, 0008.94)
 tenacity==9.2.1
+aiolimiter==1.3.0
 arq==0.28.0
 apscheduler==3.11.3
 
@@ -45,6 +46,10 @@ pytest-timeout==2.4.0
 pytest-xdist==3.8.0
 pytest-randomly==5.1.0
 hypothesis==6.170.34
+pytest-socket==0.8.1
+time-machine==3.6.0
+aioresponses==0.7.9
+respx==0.23.1
 diff-cover==12.0.0
 ruff==0.17.6
 mypy==2.4.1

@@ -13,6 +13,8 @@ request context on every line, secrets masked. The CI step `Logging smoke (0008.
 | `context_kurigram.py` | Kurigram/Pyrogram userbot | `@log_context` handler decorator |
 | `context_asgi.py` | FastAPI/Starlette service | `RequestLogContext` ASGI middleware |
 | `context_aiohttp.py` | aiohttp service | `aiohttp_log_context` middleware |
+| `context_wsgi.py` | Flask or another WSGI app (v1.10) | `WSGIRequestLogContext` (`app.wsgi_app = WSGIRequestLogContext(app.wsgi_app)`) |
+| `context_update.py` | a bot that dispatches raw Bot API update dicts itself (v1.10) | `with update_log_context(update, handler=...)` |
 | `tests/test_logging_template.py` | always (keep the tests of the files you copied) | JSON, keys, masking, context, middlewares |
 
 ## Adopting it in a project

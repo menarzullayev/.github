@@ -18,6 +18,8 @@ from context_aiogram import HandlerLogContext, UpdateLogContext
 from context_aiohttp import aiohttp_log_context
 from context_asgi import RequestLogContext
 from context_kurigram import log_context
+from context_update import update_ids, update_log_context
+from context_wsgi import WSGIRequestLogContext
 from logging_setup import MASK, configure_logging
 
 # Built at run time so no token-shaped literal sits in the source (secret scanners).
@@ -206,4 +208,46 @@ async def test_aiohttp_middleware_binds_request_id() -> None:
     response = await aiohttp_log_context(request, handler)
     assert (seen["request_id"], seen["method"], seen["path"]) == ("r-9", "POST", "/webhook")
     assert response.headers["X-Request-ID"] == "r-9"
+    assert structlog.contextvars.get_contextvars() == {}
+
+
+def test_wsgi_middleware_binds_request_id_and_echoes_it() -> None:
+    seen: dict[str, Any] = {}
+    sent: list[Any] = []
+
+    def app(_environ: dict[str, Any], start_response: Any) -> list[bytes]:
+        seen.update(structlog.contextvars.get_contextvars())
+        start_response("200 OK", [("Content-Type", "text/plain")])
+        return [b"ok"]
+
+    def start_response(status: str, headers: list[tuple[str, str]], exc_info: Any = None) -> Any:
+        sent.append((status, headers))
+        return lambda _data: None
+
+    environ = {"REQUEST_METHOD": "GET", "PATH_INFO": "/stats", "HTTP_X_REQUEST_ID": "dash-7"}
+    assert WSGIRequestLogContext(app)(environ, start_response) == [b"ok"]
+    assert (seen["request_id"], seen["method"], seen["path"]) == ("dash-7", "GET", "/stats")
+    assert ("X-Request-ID", "dash-7") in sent[0][1]
+    assert structlog.contextvars.get_contextvars() == {}
+
+    environ["HTTP_X_REQUEST_ID"] = "<script>"
+    WSGIRequestLogContext(app)(environ, start_response)
+    assert len(seen["request_id"]) == 32
+
+
+def test_raw_update_ids_for_message_and_callback() -> None:
+    message = {"update_id": 11, "message": {"message_id": 1, "from": {"id": 7}, "chat": {"id": -100}, "text": "hi"}}
+    assert update_ids(message) == {"update_id": 11, "event_type": "message", "user_id": 7, "chat_id": -100}
+    callback = {"update_id": 12, "callback_query": {"id": "q", "from": {"id": 8}, "message": {"chat": {"id": 9}}}}
+    assert update_ids(callback) == {"update_id": 12, "event_type": "callback_query", "user_id": 8, "chat_id": 9}
+    assert update_ids({"update_id": True}) == {"update_id": None, "event_type": None, "user_id": None, "chat_id": None}
+
+
+def test_raw_update_context_binds_and_clears(buf: io.StringIO) -> None:
+    update = {"update_id": 5, "message": {"from": {"id": 7, "username": "secret_name"}, "chat": {"id": 9}}}
+    with update_log_context(update, handler="dacha.on_update"):
+        structlog.get_logger("bot").info("handled")
+    (line,) = lines(buf)
+    assert (line["update_id"], line["user_id"], line["chat_id"], line["handler"]) == (5, 7, 9, "dacha.on_update")
+    assert "secret_name" not in buf.getvalue()
     assert structlog.contextvars.get_contextvars() == {}
