@@ -125,7 +125,7 @@ def test_db_matrix_input() -> None:
     servers = text[text.index("- name: Database servers for the matrix"):text.index("- name: Database matrix")]
     assert "postgres:18-alpine" in servers and "mysql:8.4" in servers and "seq 1 90" in servers
     assert "exit 1" not in servers and "return 1" in servers
-    assert 'default: "v1.7"' in text
+    assert 'default: "v1.8"' in text
 
 
 def test_constraints_mirror() -> None:
@@ -141,7 +141,17 @@ def test_constraints_mirror() -> None:
     assert not any(line.startswith("pymongo") for line in bodies[0])
 
 
+
+def test_lint_ratchet() -> None:
+    text = (Path(__file__).parent.parent / ".github/workflows/ci-python.yml").read_text(encoding="utf-8")
+    assert "lint-ratchet:" in text and "lint_debt.py" in text and "TID,PGH ." in text
+    import subprocess, sys as _s
+    r = subprocess.run([_s.executable, str(Path(__file__).parent / "lint_debt.py"), "--self-test"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
 if __name__ == "__main__":
+    test_lint_ratchet()
     test_redis_input()
     print("test_redis_input: OK")
     test_db_matrix_input()

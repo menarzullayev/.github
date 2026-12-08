@@ -42,6 +42,10 @@ on:
         description: auto | standard | legacy
         type: string
         default: "auto"
+      lint-ratchet:
+        description: "On pull requests, fail when lint debt (per-file-ignores, ignore_errors, type: ignore, noqa) rises over the base (0008.71-0008.74)"
+        type: boolean
+        default: true
       run-mypy:
         type: boolean
         default: true
@@ -138,7 +142,7 @@ on:
       standards-ref:
         description: Ref of menarzullayev/.github that holds the check scripts and version policy
         type: string
-        default: "v1.7"
+        default: "v1.8"
       source-artifact:
         description: Test the contents of this artifact instead of the repository (template repos)
         type: string
@@ -269,7 +273,17 @@ jobs:
         if: steps.mode.outputs.mode == 'standard' && inputs.run-lint
         run: >-
           uv run --no-sync ruff check
-          --extend-select E,F,W,I,N,UP,B,A,C4,SIM,S,ASYNC,RUF,PT,T20,DTZ,TID .
+          --extend-select E,F,W,I,N,UP,B,A,C4,SIM,S,ASYNC,RUF,PT,T20,DTZ,TID,PGH .
+
+      - name: Lint-debt ratchet
+        if: steps.mode.outputs.mode == 'standard' && inputs.lint-ratchet && github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          WD: ${{ inputs.working-directory }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/debt-base"
+          git -C "$GITHUB_WORKSPACE" archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/debt-base"
+          python3 "$RUNNER_TEMP/shared/scripts/lint_debt.py" "$RUNNER_TEMP/debt-base/${WD:-.}" .
 
       - name: Ruff (legacy)
         if: steps.mode.outputs.mode == 'legacy' && inputs.run-lint
