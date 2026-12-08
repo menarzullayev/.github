@@ -57,6 +57,11 @@ All default to `false`, so a caller of `@v1` that moves to `@v1.2` behaves the s
 | `docker-check` | image builds, non-root `USER`, `HEALTHCHECK` | `Dockerfile` in the working directory |
 | `complexity-report` | McCabe complexity above 15, report only | nothing |
 
+`ci-node.yml@v1.2` has the same kind of opt-in gates: `dependency-cruiser` and `knip` (run the
+repository's `depcruise` and `knip` scripts), `license-allowlist` (production dependencies),
+`docker-check` and `complexity-report`. There is no Node counterpart of `alembic-roundtrip`: the
+standard prescribes no migration tool for TypeScript.
+
 ## Migration preset: existing repositories
 
 A repository that is being moved to the standard in stages uses exactly these inputs, and removes each

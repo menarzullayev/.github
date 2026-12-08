@@ -2,9 +2,11 @@
 
 Usage, inside the project's environment:
     python check_licences.py <requirements.txt from `uv export --no-dev`> <allowlist.txt>
+Node projects: python check_licences.py --pnpm <`pnpm -r licenses list --prod --json`> <allowlist.txt>
 Standard library only.
 """
 
+import json
 import re
 import sys
 from importlib import metadata
@@ -111,5 +113,32 @@ def main(requirements: Path, allowlist: Path) -> int:
     return 1 if bad else 0
 
 
+def pnpm_problems(report: dict, licences: set[str], exceptions: set[str]) -> list[str]:
+    """`report` maps a licence expression to the packages that declare it."""
+    return sorted(
+        f"{package['name']}: {expression}"
+        for expression, packages in report.items()
+        if not expression_allowed(expression, licences)
+        for package in packages
+        if normal(package["name"]) not in exceptions
+    )
+
+
+def main_pnpm(report: Path, allowlist: Path) -> int:
+    licences, exceptions = load_allowlist(allowlist.read_text(encoding="utf-8"))
+    text = report.read_text(encoding="utf-8").strip()
+    # With no production dependency pnpm prints a sentence instead of JSON.
+    data = {} if text.startswith("No licenses") else json.loads(text)
+    bad = pnpm_problems(data, licences, exceptions)
+    for line in bad:
+        print(f"licence not allowed: {line}")
+    count = sum(len(packages) for packages in data.values())
+    print(f"{count} production dependencies, {len(bad)} not allowed")
+    return 1 if bad else 0
+
+
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]), Path(sys.argv[2])))
+    args = sys.argv[1:]
+    run = main_pnpm if args[0] == "--pnpm" else main
+    args = [a for a in args if a != "--pnpm"]
+    sys.exit(run(Path(args[0]), Path(args[1])))
