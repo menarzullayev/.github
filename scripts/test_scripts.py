@@ -8,7 +8,7 @@ from pathlib import Path
 
 from check_docker import problems as docker_problems
 from check_fluent import check
-from check_licences import judge, load_allowlist
+from check_licences import judge, load_allowlist, pnpm_problems
 from check_required_files import REQUIRED, problems
 
 
@@ -68,6 +68,17 @@ def test_licences(root: Path) -> None:
     assert not ok(classifiers=("License :: Other/Proprietary License",))
 
 
+def test_pnpm(root: Path) -> None:
+    report = {
+        "MIT": [{"name": "a"}],
+        "(MIT OR GPL-3.0)": [{"name": "b"}],
+        "GPL-3.0": [{"name": "@scope/c"}],
+        "Unknown": [{"name": "d"}],
+    }
+    assert pnpm_problems(report, {"mit"}, set()) == ["@scope/c: GPL-3.0", "d: Unknown"]
+    assert pnpm_problems(report, {"mit"}, {"d"}) == ["@scope/c: GPL-3.0"]
+
+
 def test_docker(root: Path) -> None:
     health = {"Test": ["CMD", "true"]}
     assert docker_problems({"User": "app", "Healthcheck": health}) == []
@@ -80,7 +91,7 @@ def test_docker(root: Path) -> None:
 
 
 if __name__ == "__main__":
-    for test in (test_fluent, test_required, test_licences, test_docker):
+    for test in (test_fluent, test_required, test_licences, test_pnpm, test_docker):
         with tempfile.TemporaryDirectory() as tmp:
             test(Path(tmp).resolve())
         print(f"{test.__name__}: OK")
