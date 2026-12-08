@@ -125,7 +125,7 @@ def test_db_matrix_input() -> None:
     servers = text[text.index("- name: Database servers for the matrix"):text.index("- name: Database matrix")]
     assert "postgres:18-alpine" in servers and "mysql:8.4" in servers and "seq 1 90" in servers
     assert "exit 1" not in servers and "return 1" in servers
-    assert 'default: "v1.8"' in text
+    assert 'default: "v1.9"' in text
 
 
 def test_constraints_mirror() -> None:
@@ -150,8 +150,19 @@ def test_lint_ratchet() -> None:
     assert r.returncode == 0, r.stdout + r.stderr
 
 
+def test_logging_smoke() -> None:
+    text = (Path(__file__).parent.parent / ".github/workflows/ci-python.yml").read_text(encoding="utf-8")
+    step = text[text.index("- name: Logging smoke (0008.79)"):text.index("- name: Tests (legacy)")]
+    assert "logging_smoke.py" in step and "inputs.logging-smoke" in step and "--require" in step
+    assert "logging-smoke-required:" in text
+    import subprocess, sys as _s
+    r = subprocess.run([_s.executable, str(Path(__file__).parent / "logging_smoke.py"), "--self-test"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
 if __name__ == "__main__":
     test_lint_ratchet()
+    test_logging_smoke()
     test_redis_input()
     print("test_redis_input: OK")
     test_db_matrix_input()

@@ -11,6 +11,8 @@
 #             files, Fluent keys, central versions, optional docker build + smoke.
 #             v1.2 opt-in gates (all off by default): import-linter, deptry, license-allowlist,
 #             alembic-roundtrip, docker-check, complexity-report.
+#             v1.9 logging smoke (on by default, warns until declared): runs the project's
+#             [tool.tg-standard] logging entry point and checks JSON, context and masking (0008.79).
 #   legacy    chosen otherwise: ruff + tests, the behaviour older callers rely on.
 name: Reusable Python CI
 
@@ -139,10 +141,21 @@ on:
         description: Report functions with McCabe complexity above 15; never fails
         type: boolean
         default: false
+      logging-smoke:
+        description: >-
+          Run the logging setup the project declares in pyproject.toml ([tool.tg-standard] logging) and check
+          its real output: JSON lines, bound update_id/user_id/chat_id, secrets masked (0008.79). Warns when
+          nothing is declared.
+        type: boolean
+        default: true
+      logging-smoke-required:
+        description: Fail when no logging entry point is declared (set per repo once its logging slice lands)
+        type: boolean
+        default: false
       standards-ref:
         description: Ref of menarzullayev/.github that holds the check scripts and version policy
         type: string
-        default: "v1.8"
+        default: "v1.9"
       source-artifact:
         description: Test the contents of this artifact instead of the repository (template repos)
         type: string
@@ -445,6 +458,12 @@ jobs:
           export PYTEST_ADDOPTS="--import-mode=importlib --strict-markers --cov=$COVERAGE_SOURCE --cov-report=term --cov-report=xml:$RUNNER_TEMP/coverage.xml"
           source .venv/bin/activate
           bash -c "$TEST_COMMAND"
+
+      - name: Logging smoke (0008.79)
+        if: steps.mode.outputs.mode == 'standard' && inputs.logging-smoke
+        env:
+          REQUIRE: ${{ inputs.logging-smoke-required && '--require' || '' }}
+        run: uv run --no-sync python "$RUNNER_TEMP/shared/scripts/logging_smoke.py" . $REQUIRE
 
       - name: Tests (legacy)
         if: steps.mode.outputs.mode == 'legacy' && inputs.run-tests
