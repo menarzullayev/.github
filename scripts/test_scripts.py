@@ -137,7 +137,7 @@ def test_constraints_mirror() -> None:
         pins.append(mirror)
     bodies = [[x for x in p.read_text(encoding="utf-8").splitlines() if x and not x.startswith("#")] for p in pins]
     assert all(body == bodies[0] for body in bodies)
-    assert "redis==8.2.0" in bodies[0] and "pillow==13.0.0" in bodies[0]
+    assert "redis==5.3.1" in bodies[0] and "pillow==13.0.0" in bodies[0]
     assert not any(line.startswith("pymongo") for line in bodies[0])
 
 
