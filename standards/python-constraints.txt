@@ -30,6 +30,11 @@ fastapi==0.165.2
 uvicorn==0.56.0
 cryptography==51.0.1
 
+# Retry, jobs, scheduling (decisions 0008.39a, 0008.39b, 0008.40c)
+tenacity==9.2.1
+arq==0.28.0
+apscheduler==3.11.3
+
 # Tooling
 pytest==9.2.0
 pytest-asyncio==1.5.0
