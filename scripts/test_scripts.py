@@ -118,6 +118,8 @@ def test_db_matrix_input() -> None:
         assert "&& !inputs.db-matrix" in block, step
     matrix = text[text.index("- name: Database matrix"):text.index("- name: Remove the matrix")]
     assert "inputs.db-matrix" in matrix and "$URL_VAR=$url" in matrix
+    # Every leg runs; the job fails once at the end, naming the failed engines.
+    assert 'failed+=("$name")' in matrix and 'failed[*]}"' in matrix and "set -e" in matrix
     for url in ("postgresql+asyncpg://", "mysql+asyncmy://", "sqlite+aiosqlite:///"):
         assert url in matrix, url
     servers = text[text.index("- name: Database servers for the matrix"):text.index("- name: Database matrix")]

@@ -370,7 +370,7 @@ jobs:
           wait_for ci-matrix-pg pg_isready -h 127.0.0.1 -U ci
           wait_for ci-matrix-mysql mysqladmin ping -h 127.0.0.1 -P 3306 -uci -pci --silent
 
-      # Each leg stops the job on its first failure (bash -e); the group names the failing database.
+      # Every leg runs even after a failure, so one run shows all three engines; the job fails at the end.
       - name: Database matrix (Alembic and tests per database)
         if: steps.mode.outputs.mode == 'standard' && inputs.db-matrix && (inputs.run-tests || inputs.alembic-roundtrip)
         env:
@@ -385,24 +385,34 @@ jobs:
             "mysql+asyncmy://ci:ci@127.0.0.1:3306/ci"
             "sqlite+aiosqlite:///$RUNNER_TEMP/matrix.db"
           )
+          failed=()
           for url in "${legs[@]}"; do
-            echo "::group::database ${url%%+*}"
-            export "$URL_VAR=$url"
-            if [ "$RUN_ALEMBIC" = true ]; then
-              for target in "upgrade head" "downgrade base" "upgrade head"; do
-                echo "alembic $target"
-                read -r -a args <<< "$target"
-                uv run --no-sync alembic "${args[@]}"
-              done
-            fi
-            if [ "$RUN_TESTS" = true ]; then
-              export PYTEST_ADDOPTS="--import-mode=importlib --strict-markers --cov=$COVERAGE_SOURCE --cov-report=term --cov-report=xml:$RUNNER_TEMP/coverage.xml"
-              source .venv/bin/activate
-              bash -c "$TEST_COMMAND"
-              deactivate
-            fi
+            name="${url%%+*}"
+            echo "::group::database $name"
+            # set -e inside the subshell: a failing step ends this leg only.
+            (
+              set -e
+              export "$URL_VAR=$url"
+              if [ "$RUN_ALEMBIC" = true ]; then
+                for target in "upgrade head" "downgrade base" "upgrade head"; do
+                  echo "alembic $target"
+                  read -r -a args <<< "$target"
+                  uv run --no-sync alembic "${args[@]}"
+                done
+              fi
+              if [ "$RUN_TESTS" = true ]; then
+                export PYTEST_ADDOPTS="--import-mode=importlib --strict-markers --cov=$COVERAGE_SOURCE --cov-report=term --cov-report=xml:$RUNNER_TEMP/coverage.xml"
+                source .venv/bin/activate
+                bash -c "$TEST_COMMAND"
+                deactivate
+              fi
+            ) || failed+=("$name")
             echo "::endgroup::"
           done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::database matrix failed for: ${failed[*]}" >&2
+            exit 1
+          fi
 
       - name: Remove the matrix database servers
         if: always() && steps.mode.outputs.mode == 'standard' && inputs.db-matrix
