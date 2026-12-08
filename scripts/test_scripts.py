@@ -125,7 +125,9 @@ def test_db_matrix_input() -> None:
     servers = text[text.index("- name: Database servers for the matrix"):text.index("- name: Database matrix")]
     assert "postgres:18-alpine" in servers and "mysql:8.4" in servers and "seq 1 90" in servers
     assert "exit 1" not in servers and "return 1" in servers
-    assert 'default: "v1.9"' in text
+    assert 'default: "v1.10"' in text
+    deptry = text[text.index("      deptry:"):text.index("      license-allowlist:")]
+    assert "default: true" in deptry
 
 
 def test_constraints_mirror() -> None:

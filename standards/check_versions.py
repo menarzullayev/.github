@@ -3,7 +3,8 @@
 Usage: python check_versions.py <repo-dir> [<repo-dir> ...]
        python check_versions.py --self-test
 Exit code 1 when a locked version differs from the policy, a required dev package (python-required-dev.txt)
-is missing from a uv.lock, or the pyproject.toml beside it sets no pytest `timeout`. Standard library only.
+is missing from a uv.lock, or the pyproject.toml beside it sets no pytest `timeout` or, when pytest-socket is
+required, no `--allow-hosts` / `--disable-socket` in its pytest addopts (0008.84). Standard library only.
 """
 
 import json
@@ -51,6 +52,10 @@ def check_required(lock_text: str, pyproject_text: str | None, needed: list[str]
         opts = tomllib.loads(pyproject_text).get("tool", {}).get("pytest", {}).get("ini_options", {})
         if "timeout" not in opts:
             bad.append("pyproject.toml: [tool.pytest.ini_options] timeout not set (0008.65)")
+        addopts = opts.get("addopts", "")
+        addopts = " ".join(addopts) if isinstance(addopts, list) else str(addopts)
+        if "pytest-socket" in needed and not re.search(r"--(allow-hosts|disable-socket)\b", addopts):
+            bad.append("pyproject.toml: pytest addopts lack --allow-hosts=127.0.0.1,::1 (0008.84)")
     return bad
 
 
@@ -132,6 +137,12 @@ def self_test() -> None:
         "pytest-xdist missing (required dev package)",
         "pyproject.toml: [tool.pytest.ini_options] timeout not set (0008.65)",
     ]
+    sock = "".join(f'[[package]]\nname = "{n}"\nversion = "1"\n' for n in ["pytest", "pytest-socket"])
+    assert check_required(sock, "[tool.pytest.ini_options]\ntimeout = 60\n", ["pytest-socket"]) == [
+        "pyproject.toml: pytest addopts lack --allow-hosts=127.0.0.1,::1 (0008.84)"
+    ]
+    ok = '[tool.pytest.ini_options]\ntimeout = 60\naddopts = ["--allow-hosts=127.0.0.1,::1"]\n'
+    assert check_required(sock, ok, ["pytest-socket"]) == []
     print("self-test OK")
 
 

@@ -13,6 +13,8 @@
 #             alembic-roundtrip, docker-check, complexity-report.
 #             v1.9 logging smoke (on by default, warns until declared): runs the project's
 #             [tool.tg-standard] logging entry point and checks JSON, context and masking (0008.79).
+#             v1.10 deptry on by default (0008.90); required dev packages add hypothesis, pytest-socket,
+#             time-machine and pytest addopts must block the network (0008.83-0008.85).
 #   legacy    chosen otherwise: ruff + tests, the behaviour older callers rely on.
 name: Reusable Python CI
 
@@ -97,9 +99,11 @@ on:
         type: boolean
         default: false
       deptry:
-        description: Check for unused, missing and transitive dependencies ([tool.deptry])
+        description: >-
+          Check for unused, missing and transitive dependencies ([tool.deptry]); on by default from v1.10
+          (0008.90), exceptions go into [tool.deptry] with a reason
         type: boolean
-        default: false
+        default: true
       license-allowlist:
         description: Fail on a runtime dependency licence outside standards/licence-allowlist.txt
         type: boolean
@@ -155,7 +159,7 @@ on:
       standards-ref:
         description: Ref of menarzullayev/.github that holds the check scripts and version policy
         type: string
-        default: "v1.9"
+        default: "v1.10"
       source-artifact:
         description: Test the contents of this artifact instead of the repository (template repos)
         type: string

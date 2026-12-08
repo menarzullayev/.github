@@ -17,10 +17,15 @@ jobs:
       - run: python3 standards/check_versions.py --self-test
       - run: uv run --no-project --with fluent.syntax==0.19.0 python scripts/test_scripts.py
       - run: uv run --no-project --with structlog==26.1.0 python scripts/logging_smoke.py --self-test
+      - name: Resilience template tests (standards/resilience)
+        run: >-
+          uv run --no-project --with structlog==26.1.0 --with tenacity==9.2.1 --with aiolimiter==1.3.0
+          --with hypothesis==6.170.34 --with pytest==9.2.0 --with pytest-asyncio==1.5.0 --with mypy==2.4.1
+          sh -c "mypy --strict standards/resilience/ && python -m pytest standards/resilience/tests -q -c standards/resilience/tests/pytest.ini"
       - name: Logging template tests (standards/logging)
         run: >-
           uv run --no-project --with structlog==26.1.0 --with aiogram==3.34.0 --with aiohttp==3.14.5
-          --with pytest==9.2.0 --with pytest-asyncio==1.5.0 --with mypy==1.20.0
+          --with pytest==9.2.0 --with pytest-asyncio==1.5.0 --with mypy==2.4.1
           sh -c "mypy --strict standards/logging/ && python -m pytest standards/logging/tests -q -c standards/logging/tests/pytest.ini"
 
   # The behaviour older callers rely on (no lockfile of the new standard) must keep working.
