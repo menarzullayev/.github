@@ -389,7 +389,8 @@ jobs:
           for url in "${legs[@]}"; do
             name="${url%%+*}"
             echo "::group::database $name"
-            # set -e inside the subshell: a failing step ends this leg only.
+            # Not in an || context: bash ignores set -e inside one, so a failed pytest would pass silently.
+            set +e
             (
               set -e
               export "$URL_VAR=$url"
@@ -406,7 +407,10 @@ jobs:
                 bash -c "$TEST_COMMAND"
                 deactivate
               fi
-            ) || failed+=("$name")
+            )
+            rc=$?
+            set -e
+            if [ "$rc" -ne 0 ]; then failed+=("$name"); fi
             echo "::endgroup::"
           done
           if [ "${#failed[@]}" -gt 0 ]; then
