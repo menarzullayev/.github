@@ -1,0 +1,7 @@
+# Dev packages every Python project must lock (decisions 0008.64-0008.67), checked by check_versions.py.
+pytest
+pytest-asyncio
+pytest-cov
+pytest-timeout
+pytest-randomly
+pytest-xdist
