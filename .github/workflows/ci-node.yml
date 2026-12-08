@@ -87,7 +87,7 @@ on:
         default: false
       standards-ref:
         type: string
-        default: "v1.2.1"
+        default: "v1.4"
       source-artifact:
         description: Test the contents of this artifact instead of the repository (template repos)
         type: string
