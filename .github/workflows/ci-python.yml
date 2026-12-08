@@ -120,6 +120,13 @@ on:
         description: Host port of the throwaway Redis; the repository's TEST_REDIS_URL must use it
         type: string
         default: "6379"
+      db-matrix:
+        description: >-
+          Standard mode only: run the tests and the Alembic round trip (if alembic-roundtrip) against
+          PostgreSQL 18, MySQL 8.4 and SQLite on 127.0.0.1; the URL goes into alembic-url-var.
+          alembic-url is ignored when on.
+        type: boolean
+        default: false
       docker-check:
         description: Build the Dockerfile; the image needs a non-root USER and a HEALTHCHECK
         type: boolean
@@ -131,7 +138,7 @@ on:
       standards-ref:
         description: Ref of menarzullayev/.github that holds the check scripts and version policy
         type: string
-        default: "v1.4"
+        default: "v1.5"
       source-artifact:
         description: Test the contents of this artifact instead of the repository (template repos)
         type: string
@@ -293,7 +300,7 @@ jobs:
             "$RUNNER_TEMP/licences.txt" "$RUNNER_TEMP/shared/standards/licence-allowlist.txt"
 
       - name: Alembic round trip
-        if: steps.mode.outputs.mode == 'standard' && inputs.alembic-roundtrip
+        if: steps.mode.outputs.mode == 'standard' && inputs.alembic-roundtrip && !inputs.db-matrix
         env:
           URL_INPUT: ${{ inputs.alembic-url }}
           URL_VAR: ${{ inputs.alembic-url-var }}
@@ -340,8 +347,83 @@ jobs:
           echo "redis did not answer within 30 s" >&2
           exit 1
 
+      # db-matrix: one server per engine, bounded wait; then every leg runs the round trip and the tests.
+      - name: Database servers for the matrix
+        if: steps.mode.outputs.mode == 'standard' && inputs.db-matrix
+        run: |
+          docker run -d --name ci-matrix-pg -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_USER=ci -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=ci postgres:18-alpine
+          docker run -d --name ci-matrix-mysql -p 127.0.0.1:3306:3306 \
+            -e MYSQL_DATABASE=ci -e MYSQL_USER=ci -e MYSQL_PASSWORD=ci -e MYSQL_ROOT_PASSWORD=ci \
+            mysql:8.4
+          # Up to 180 s per server; the image's first-start server listens on the socket only, so
+          # the TCP probe succeeds only once the real server answers.
+          wait_for() {
+            for _ in $(seq 1 90); do
+              if docker exec "$1" "${@:2}" >/dev/null 2>&1; then echo "$1 ready"; return 0; fi
+              sleep 2
+            done
+            echo "$1 did not answer within 180 s" >&2
+            docker logs --tail 20 "$1" >&2
+            return 1
+          }
+          wait_for ci-matrix-pg pg_isready -h 127.0.0.1 -U ci
+          wait_for ci-matrix-mysql mysqladmin ping -h 127.0.0.1 -P 3306 -uci -pci --silent
+
+      # Every leg runs even after a failure, so one run shows all three engines; the job fails at the end.
+      - name: Database matrix (Alembic and tests per database)
+        if: steps.mode.outputs.mode == 'standard' && inputs.db-matrix && (inputs.run-tests || inputs.alembic-roundtrip)
+        env:
+          URL_VAR: ${{ inputs.alembic-url-var }}
+          TEST_COMMAND: ${{ inputs.test-command }}
+          COVERAGE_SOURCE: ${{ inputs.coverage-source }}
+          RUN_TESTS: ${{ inputs.run-tests }}
+          RUN_ALEMBIC: ${{ inputs.alembic-roundtrip }}
+        run: |
+          legs=(
+            "postgresql+asyncpg://ci:ci@127.0.0.1:5432/ci"
+            "mysql+asyncmy://ci:ci@127.0.0.1:3306/ci"
+            "sqlite+aiosqlite:///$RUNNER_TEMP/matrix.db"
+          )
+          failed=()
+          for url in "${legs[@]}"; do
+            name="${url%%+*}"
+            echo "::group::database $name"
+            # Not in an || context: bash ignores set -e inside one, so a failed pytest would pass silently.
+            set +e
+            (
+              set -e
+              export "$URL_VAR=$url"
+              if [ "$RUN_ALEMBIC" = true ]; then
+                for target in "upgrade head" "downgrade base" "upgrade head"; do
+                  echo "alembic $target"
+                  read -r -a args <<< "$target"
+                  uv run --no-sync alembic "${args[@]}"
+                done
+              fi
+              if [ "$RUN_TESTS" = true ]; then
+                export PYTEST_ADDOPTS="--import-mode=importlib --strict-markers --cov=$COVERAGE_SOURCE --cov-report=term --cov-report=xml:$RUNNER_TEMP/coverage.xml"
+                source .venv/bin/activate
+                bash -c "$TEST_COMMAND"
+                deactivate
+              fi
+            )
+            rc=$?
+            set -e
+            if [ "$rc" -ne 0 ]; then failed+=("$name"); fi
+            echo "::endgroup::"
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::database matrix failed for: ${failed[*]}" >&2
+            exit 1
+          fi
+
+      - name: Remove the matrix database servers
+        if: always() && steps.mode.outputs.mode == 'standard' && inputs.db-matrix
+        run: docker rm -f ci-matrix-pg ci-matrix-mysql >/dev/null 2>&1 || true
+
       - name: Tests
-        if: steps.mode.outputs.mode == 'standard' && inputs.run-tests
+        if: steps.mode.outputs.mode == 'standard' && inputs.run-tests && !inputs.db-matrix
         env:
           TEST_COMMAND: ${{ inputs.test-command }}
           COVERAGE_SOURCE: ${{ inputs.coverage-source }}

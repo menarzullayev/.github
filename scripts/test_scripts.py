@@ -107,9 +107,47 @@ def test_docker(root: Path) -> None:
         assert found == ["the image has no HEALTHCHECK"]
 
 
+def test_db_matrix_input() -> None:
+    # db-matrix (0008.43): opt-in, off by default; the plain test and Alembic steps must skip when it is on.
+    root = Path(__file__).parent.parent
+    text = (root / ".github/workflows/ci-python.yml").read_text(encoding="utf-8")
+    assert "      db-matrix:\n        description: >-" in text
+    assert "        type: boolean\n        default: false\n      docker-check:" in text
+    for step in ("- name: Alembic round trip", "- name: Tests\n"):
+        block = text[text.index(step):text.index("\n\n", text.index(step))]
+        assert "&& !inputs.db-matrix" in block, step
+    matrix = text[text.index("- name: Database matrix"):text.index("- name: Remove the matrix")]
+    assert "inputs.db-matrix" in matrix and "$URL_VAR=$url" in matrix
+    # Every leg runs; the job fails once at the end, naming the failed engines.
+    assert 'failed+=("$name")' in matrix and 'failed[*]}"' in matrix and "set -e" in matrix
+    for url in ("postgresql+asyncpg://", "mysql+asyncmy://", "sqlite+aiosqlite:///"):
+        assert url in matrix, url
+    servers = text[text.index("- name: Database servers for the matrix"):text.index("- name: Database matrix")]
+    assert "postgres:18-alpine" in servers and "mysql:8.4" in servers and "seq 1 90" in servers
+    assert "exit 1" not in servers and "return 1" in servers
+    assert 'default: "v1.5"' in text
+
+
+def test_constraints_mirror() -> None:
+    # Both copies of the version policy pin the same versions; the header lines may differ.
+    root = Path(__file__).parent.parent
+    mirror = Path("E:/telegram/docs/standards/python-constraints.txt")
+    pins = [root / "standards/python-constraints.txt"]
+    if mirror.exists():
+        pins.append(mirror)
+    bodies = [[x for x in p.read_text(encoding="utf-8").splitlines() if x and not x.startswith("#")] for p in pins]
+    assert all(body == bodies[0] for body in bodies)
+    assert "redis==8.2.0" in bodies[0] and "pillow==13.0.0" in bodies[0]
+    assert not any(line.startswith("pymongo") for line in bodies[0])
+
+
 if __name__ == "__main__":
     test_redis_input()
     print("test_redis_input: OK")
+    test_db_matrix_input()
+    print("test_db_matrix_input: OK")
+    test_constraints_mirror()
+    print("test_constraints_mirror: OK")
     for test in (test_fluent, test_required, test_licences, test_pnpm, test_docker):
         with tempfile.TemporaryDirectory() as tmp:
             test(Path(tmp).resolve())
