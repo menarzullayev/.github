@@ -19,6 +19,7 @@ Modified BSD License
 # Apache-2.0
 Apache-2.0
 Apache 2.0
+Apache 2.0 License
 Apache License 2.0
 Apache License, Version 2.0
 Apache Software License
@@ -51,3 +52,25 @@ GNU Lesser General Public License v2 or later (LGPLv2+)
 GNU Lesser General Public License v3 (LGPLv3)
 GNU Lesser General Public License v3 or later (LGPLv3+)
 GNU Library or Lesser General Public License (LGPL)
+
+# BlueOak (decision 0008.31)
+BlueOak-1.0.0
+
+# Further permissive licences (decision 0008.32)
+0BSD
+MIT-0
+MIT-CMU
+Zlib
+CC0-1.0
+Unlicense
+The Unlicense (Unlicense)
+BSL-1.0
+CNRI-Python
+
+# Exceptions by package, with the reason
+package:sentry  # Sentry CLI 0.50.0 via @sentry/node 11, FSL-1.1-Apache-2.0, our use is not competing (0008.31)
+package:uzbek-text-tools  # MIT (LICENSE in the PyPI wheel, no metadata field); handlechecker: word_freq.json only, not imported, server-side use (0008.33)
+package:levenshtein  # GPL-2.0+, via uzbek-text-tools; handlechecker: not imported, server-side use (0008.33)
+package:python-levenshtein  # GPL-2.0+, via uzbek-text-tools; handlechecker: not imported, server-side use (0008.33)
+package:lottie  # AGPL-3.0+, gifts-mvp `emoji` extra, offline .tgs generator, not a network service (0008.34)
+package:qrcode  # BSD-3-Clause (lincolnloop/python-qrcode LICENSE); its extra 'Other/Proprietary' classifier is wrong

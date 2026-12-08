@@ -123,7 +123,7 @@ on:
       standards-ref:
         description: Ref of menarzullayev/.github that holds the check scripts and version policy
         type: string
-        default: "v1.2"
+        default: "v1.2.1"
       source-artifact:
         description: Test the contents of this artifact instead of the repository (template repos)
         type: string

@@ -46,7 +46,14 @@ def test_required(root: Path) -> None:
 def test_licences(root: Path) -> None:
     allowlist = Path(__file__).parents[1] / "standards" / "licence-allowlist.txt"
     licences, packages = load_allowlist(allowlist.read_text(encoding="utf-8"))
-    assert packages == set()
+    # 0008.31, 0008.33, 0008.34; qrcode has a wrong classifier.
+    assert packages == {
+        "sentry", "uzbek-text-tools", "levenshtein", "python-levenshtein", "lottie", "qrcode"
+    }  # fmt: skip
+    assert {"0bsd", "mit-0", "mit-cmu", "zlib", "cc0-1.0", "unlicense", "bsl-1.0", "cnri-python"} <= licences
+    assert not any(name.startswith(("gpl", "agpl")) for name in licences)  # only per package
+    assert "blueoak-1.0.0" in licences
+    assert not any(name.startswith("fsl") for name in licences)
     assert load_allowlist("package:Some_Pkg  # why\n")[1] == {"some-pkg"}
 
     def ok(expression: str = "", classifiers: tuple[str, ...] = (), text: str = "") -> bool:
