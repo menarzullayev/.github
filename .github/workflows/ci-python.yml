@@ -112,6 +112,14 @@ on:
         description: Environment variable the repository's env.py reads the URL from
         type: string
         default: "DATABASE_URL"
+      redis:
+        description: Start a throwaway Redis (redis:8-alpine) on 127.0.0.1:redis-port before the tests
+        type: boolean
+        default: false
+      redis-port:
+        description: Host port of the throwaway Redis; the repository's TEST_REDIS_URL must use it
+        type: string
+        default: "6379"
       docker-check:
         description: Build the Dockerfile; the image needs a non-root USER and a HEALTHCHECK
         type: boolean
@@ -317,6 +325,20 @@ jobs:
         run: >-
           uv run --no-project --with fluent.syntax==0.19.0
           python "$RUNNER_TEMP/shared/scripts/check_fluent.py" .
+
+      - name: Redis for the tests
+        if: inputs.redis
+        env:
+          REDIS_PORT: ${{ inputs.redis-port }}
+        run: |
+          docker run -d --name ci-redis -p "127.0.0.1:${REDIS_PORT}:6379" redis:8-alpine
+          # Wait up to 30 s; the test steps must not start against a server that is not up yet.
+          for _ in $(seq 1 30); do
+            docker exec ci-redis redis-cli ping && exit 0
+            sleep 1
+          done
+          echo "redis did not answer within 30 s" >&2
+          exit 1
 
       - name: Tests
         if: steps.mode.outputs.mode == 'standard' && inputs.run-tests
