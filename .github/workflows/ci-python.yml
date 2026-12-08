@@ -1,4 +1,4 @@
-# Reusable Python CI (v1).
+# Reusable Python CI (v1.2).
 #   jobs:
 #     ci:
 #       uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1
@@ -9,6 +9,8 @@
 #   standard  chosen when the working directory has uv.lock. uv sync --locked, ruff format + strict
 #             ruff, mypy --strict, pytest + diff coverage, uv build, pip-audit, gitleaks, required
 #             files, Fluent keys, central versions, optional docker build + smoke.
+#             v1.2 opt-in gates (all off by default): import-linter, deptry, license-allowlist,
+#             alembic-roundtrip, docker-check, complexity-report.
 #   legacy    chosen otherwise: ruff + tests, the behaviour older callers rely on.
 name: Reusable Python CI
 
@@ -84,10 +86,44 @@ on:
       smoke-path:
         type: string
         default: "/health"
+      import-linter:
+        description: Run lint-imports against the [tool.importlinter] contracts of the repository
+        type: boolean
+        default: false
+      deptry:
+        description: Check for unused, missing and transitive dependencies ([tool.deptry])
+        type: boolean
+        default: false
+      license-allowlist:
+        description: Fail on a runtime dependency licence outside standards/licence-allowlist.txt
+        type: boolean
+        default: false
+      alembic-roundtrip:
+        description: alembic upgrade head, downgrade base, upgrade head on a throwaway database
+        type: boolean
+        default: false
+      alembic-url:
+        description: >-
+          Database URL of the round trip; empty means a temporary aiosqlite file.
+          postgresql+DRIVER://ci:ci@127.0.0.1:5432/ci starts a throwaway PostgreSQL.
+        type: string
+        default: ""
+      alembic-url-var:
+        description: Environment variable the repository's env.py reads the URL from
+        type: string
+        default: "DATABASE_URL"
+      docker-check:
+        description: Build the Dockerfile; the image needs a non-root USER and a HEALTHCHECK
+        type: boolean
+        default: false
+      complexity-report:
+        description: Report functions with McCabe complexity above 15; never fails
+        type: boolean
+        default: false
       standards-ref:
         description: Ref of menarzullayev/.github that holds the check scripts and version policy
         type: string
-        default: "v1"
+        default: "v1.2"
       source-artifact:
         description: Test the contents of this artifact instead of the repository (template repos)
         type: string
@@ -226,6 +262,52 @@ jobs:
           uvx ruff check .
           uvx ruff format --check .
 
+      - name: Complexity report (never fails)
+        if: steps.mode.outputs.mode == 'standard' && inputs.complexity-report
+        continue-on-error: true
+        run: >-
+          uv run --no-sync ruff check --select C90
+          --config "lint.mccabe.max-complexity=15" --exit-zero .
+
+      - name: Import contracts
+        if: steps.mode.outputs.mode == 'standard' && inputs.import-linter
+        run: uv run --no-sync --with import-linter==2.17 lint-imports
+
+      - name: Dependency usage (deptry)
+        if: steps.mode.outputs.mode == 'standard' && inputs.deptry
+        run: uv run --no-sync --with deptry==0.25.1 deptry .
+
+      - name: Licence allowlist
+        if: steps.mode.outputs.mode == 'standard' && inputs.license-allowlist
+        run: |
+          uv export --locked --all-extras --no-dev --no-emit-project --no-hashes --format requirements-txt -o "$RUNNER_TEMP/licences.txt" >/dev/null
+          uv run --no-sync python "$RUNNER_TEMP/shared/scripts/check_licences.py" \
+            "$RUNNER_TEMP/licences.txt" "$RUNNER_TEMP/shared/standards/licence-allowlist.txt"
+
+      - name: Alembic round trip
+        if: steps.mode.outputs.mode == 'standard' && inputs.alembic-roundtrip
+        env:
+          URL_INPUT: ${{ inputs.alembic-url }}
+          URL_VAR: ${{ inputs.alembic-url-var }}
+        run: |
+          url="${URL_INPUT:-sqlite+aiosqlite:///$RUNNER_TEMP/roundtrip.db}"
+          case "$url" in
+            postgresql*)
+              docker run -d --name ci-alembic-pg -p 127.0.0.1:5432:5432 \
+                -e POSTGRES_USER=ci -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=ci postgres:18-alpine
+              # -h: the temporary server of the image's first start listens on the socket only.
+              for _ in $(seq 1 60); do
+                docker exec ci-alembic-pg pg_isready -h 127.0.0.1 -U ci && break
+                sleep 1
+              done ;;
+          esac
+          export "$URL_VAR=$url"
+          for target in "upgrade head" "downgrade base" "upgrade head"; do
+            echo "alembic $target"
+            read -r -a args <<< "$target"
+            uv run --no-sync alembic "${args[@]}"
+          done
+
       - name: Mypy strict
         if: steps.mode.outputs.mode == 'standard' && inputs.run-mypy
         run: uv run --no-sync mypy --strict
@@ -283,6 +365,10 @@ jobs:
           uv export --locked --all-extras --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/audit.txt" >/dev/null
           read -r -a extra <<< "$AUDIT_ARGS"
           uvx pip-audit==2.10.1 --disable-pip --require-hashes -r "$RUNNER_TEMP/audit.txt" "${extra[@]}"
+
+      - name: Docker check (non-root, HEALTHCHECK, build)
+        if: steps.mode.outputs.mode == 'standard' && inputs.docker-check
+        run: python3 "$RUNNER_TEMP/shared/scripts/check_docker.py"
 
       - name: Docker build and smoke
         if: steps.mode.outputs.mode == 'standard' && inputs.docker-build

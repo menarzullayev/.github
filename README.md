@@ -44,6 +44,19 @@ jobs:
 > Dummy env for configs that read `.env` at import time is passed via the `env-json`
 > input (see `ci-python.yml`), so no more copy-pasting env blocks into every repo.
 
+## Opt-in quality gates (`ci-python.yml@v1.2`)
+
+All default to `false`, so a caller of `@v1` that moves to `@v1.2` behaves the same until it opts in.
+
+| Input | Check | The repository provides |
+|---|---|---|
+| `import-linter` | `lint-imports` | `[tool.importlinter]` contracts |
+| `deptry` | unused, missing, transitive dependencies | `[tool.deptry]` where findings are justified |
+| `license-allowlist` | runtime dependency licences against `standards/licence-allowlist.txt` | nothing |
+| `alembic-roundtrip` | upgrade head, downgrade base, upgrade head (`alembic-url`, `alembic-url-var`) | `alembic.ini` in the working directory |
+| `docker-check` | image builds, non-root `USER`, `HEALTHCHECK` | `Dockerfile` in the working directory |
+| `complexity-report` | McCabe complexity above 15, report only | nothing |
+
 ## Migration preset: existing repositories
 
 A repository that is being moved to the standard in stages uses exactly these inputs, and removes each
