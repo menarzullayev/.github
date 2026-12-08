@@ -2,7 +2,8 @@
 
 Usage: python check_versions.py <repo-dir> [<repo-dir> ...]
        python check_versions.py --self-test
-Exit code 1 when a locked version differs from the policy. Standard library only.
+Exit code 1 when a locked version differs from the policy, a required dev package (python-required-dev.txt)
+is missing from a uv.lock, or the pyproject.toml beside it sets no pytest `timeout`. Standard library only.
 """
 
 import json
@@ -36,6 +37,20 @@ def check_uv(text: str, pins: dict[str, str]) -> list[str]:
         have = package.get("version")
         if want and have != want:
             bad.append(f"{package['name']} {have} (policy {want})")
+    return bad
+
+
+def required(text: str) -> list[str]:
+    return [norm(x.split("#")[0].strip()) for x in text.splitlines() if x.split("#")[0].strip()]
+
+
+def check_required(lock_text: str, pyproject_text: str | None, needed: list[str]) -> list[str]:
+    have = {norm(p["name"]) for p in tomllib.loads(lock_text).get("package", [])}
+    bad = [f"{name} missing (required dev package)" for name in needed if name not in have]
+    if pyproject_text is not None:
+        opts = tomllib.loads(pyproject_text).get("tool", {}).get("pytest", {}).get("ini_options", {})
+        if "timeout" not in opts:
+            bad.append("pyproject.toml: [tool.pytest.ini_options] timeout not set (0008.65)")
     return bad
 
 
@@ -76,6 +91,7 @@ def find(root: Path, name: str) -> list[Path]:
 
 def main(roots: list[str]) -> int:
     pins = py_policy((HERE / "python-constraints.txt").read_text(encoding="utf-8"))
+    needed = required((HERE / "python-required-dev.txt").read_text(encoding="utf-8"))
     node = json.loads((HERE / "node-versions.json").read_text(encoding="utf-8"))["packages"]
     failed = False
     for root in map(Path, roots):
@@ -85,7 +101,11 @@ def main(roots: list[str]) -> int:
             print(f"{root}: no uv.lock or pnpm-lock.yaml")
             failed = True
         for path, check, policy in locks:
-            bad = check(path.read_text(encoding="utf-8"), policy)
+            text = path.read_text(encoding="utf-8")
+            bad = check(text, policy)
+            if check is check_uv:
+                pyproject = path.parent / "pyproject.toml"
+                bad += check_required(text, pyproject.read_text(encoding="utf-8") if pyproject.exists() else None, needed)
             failed |= bool(bad)
             print(f"{path}: {'OK' if not bad else f'{len(bad)} mismatch(es)'}")
             for item in bad:
@@ -105,6 +125,12 @@ def self_test() -> None:
     )
     assert check_pnpm(pnpm, {"@types/node": "26.", "zod": "4.6.7", "typescript": "6.0.3"}) == [
         "zod 3.0.0 (policy 4.6.7)"
+    ]
+    full = "".join(f'[[package]]\nname = "{n}"\nversion = "1"\n' for n in ["pytest", "pytest-asyncio"])
+    assert check_required(full, "[tool.pytest.ini_options]\ntimeout = 60\n", ["pytest", "pytest-asyncio"]) == []
+    assert check_required(full, "[tool.pytest.ini_options]\n", ["pytest-xdist"]) == [
+        "pytest-xdist missing (required dev package)",
+        "pyproject.toml: [tool.pytest.ini_options] timeout not set (0008.65)",
     ]
     print("self-test OK")
 
