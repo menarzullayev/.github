@@ -46,7 +46,9 @@ def test_required(root: Path) -> None:
 def test_licences(root: Path) -> None:
     allowlist = Path(__file__).parents[1] / "standards" / "licence-allowlist.txt"
     licences, packages = load_allowlist(allowlist.read_text(encoding="utf-8"))
-    assert packages == set()
+    assert packages == {"sentry"}  # decision 0008.31
+    assert "blueoak-1.0.0" in licences
+    assert not any(name.startswith("fsl") for name in licences)
     assert load_allowlist("package:Some_Pkg  # why\n")[1] == {"some-pkg"}
 
     def ok(expression: str = "", classifiers: tuple[str, ...] = (), text: str = "") -> bool:
