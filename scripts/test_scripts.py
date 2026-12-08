@@ -6,7 +6,9 @@ Run: uv run --no-project --with fluent.syntax==0.19.0 python scripts/test_script
 import tempfile
 from pathlib import Path
 
+from check_docker import problems as docker_problems
 from check_fluent import check
+from check_licences import judge, load_allowlist
 from check_required_files import REQUIRED, problems
 
 
@@ -41,8 +43,44 @@ def test_required(root: Path) -> None:
     ]
 
 
+def test_licences(root: Path) -> None:
+    allowlist = Path(__file__).parents[1] / "standards" / "licence-allowlist.txt"
+    licences, packages = load_allowlist(allowlist.read_text(encoding="utf-8"))
+    assert packages == set()
+    assert load_allowlist("package:Some_Pkg  # why\n")[1] == {"some-pkg"}
+
+    def ok(expression: str = "", classifiers: tuple[str, ...] = (), text: str = "") -> bool:
+        return judge(expression, list(classifiers), text, licences)[0]
+
+    assert ok("MIT")
+    assert ok("Apache-2.0 OR GPL-3.0-only")
+    assert ok("(MIT AND PSF-2.0) OR GPL-2.0-only")
+    assert ok("Apache-2.0 WITH LLVM-exception")
+    assert ok(classifiers=("License :: OSI Approved :: BSD License",))
+    assert ok(text="MIT License\n\nCopyright")
+    assert not ok("GPL-3.0-only")
+    assert not ok("AGPL-3.0-or-later")
+    assert not ok("MIT AND GPL-3.0-only")
+    assert not ok("(MIT")
+    assert not ok()
+    assert not ok(text="UNKNOWN")
+    assert not ok(classifiers=("License :: OSI Approved :: GNU General Public License v3 (GPLv3)",))
+    assert not ok(classifiers=("License :: Other/Proprietary License",))
+
+
+def test_docker(root: Path) -> None:
+    health = {"Test": ["CMD", "true"]}
+    assert docker_problems({"User": "app", "Healthcheck": health}) == []
+    assert docker_problems({"User": "10001:10001", "Healthcheck": health}) == []
+    for user in ("", "root", "0", "0:0", "root:app"):
+        assert any("root" in x for x in docker_problems({"User": user, "Healthcheck": health}))
+    for broken in (None, {"Test": ["NONE"]}, {}):
+        found = docker_problems({"User": "app", "Healthcheck": broken})
+        assert found == ["the image has no HEALTHCHECK"]
+
+
 if __name__ == "__main__":
-    for test in (test_fluent, test_required):
+    for test in (test_fluent, test_required, test_licences, test_docker):
         with tempfile.TemporaryDirectory() as tmp:
             test(Path(tmp).resolve())
         print(f"{test.__name__}: OK")
