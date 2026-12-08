@@ -86,6 +86,16 @@ def test_pnpm(root: Path) -> None:
     assert pnpm_problems(report, {"mit"}, {"d"}) == ["@scope/c: GPL-3.0"]
 
 
+def test_redis_input() -> None:
+    # The Redis step must be opt-in and wait for the server before the tests run.
+    path = Path(__file__).parent.parent / ".github/workflows/ci-python.yml"
+    text = path.read_text(encoding="utf-8")
+    assert "      redis:\n        description:" in text
+    assert 'default: "6379"' in text
+    step = text[text.index("- name: Redis for the tests"):text.index("- name: Tests\n")]
+    assert "if: inputs.redis" in step and "seq 1 30" in step and "exit 1" in step
+
+
 def test_docker(root: Path) -> None:
     health = {"Test": ["CMD", "true"]}
     assert docker_problems({"User": "app", "Healthcheck": health}) == []
@@ -98,6 +108,8 @@ def test_docker(root: Path) -> None:
 
 
 if __name__ == "__main__":
+    test_redis_input()
+    print("test_redis_input: OK")
     for test in (test_fluent, test_required, test_licences, test_pnpm, test_docker):
         with tempfile.TemporaryDirectory() as tmp:
             test(Path(tmp).resolve())
