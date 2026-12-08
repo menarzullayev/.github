@@ -125,7 +125,7 @@ def test_db_matrix_input() -> None:
     servers = text[text.index("- name: Database servers for the matrix"):text.index("- name: Database matrix")]
     assert "postgres:18-alpine" in servers and "mysql:8.4" in servers and "seq 1 90" in servers
     assert "exit 1" not in servers and "return 1" in servers
-    assert 'default: "v1.5"' in text
+    assert 'default: "v1.6"' in text
 
 
 def test_constraints_mirror() -> None:
@@ -137,7 +137,7 @@ def test_constraints_mirror() -> None:
         pins.append(mirror)
     bodies = [[x for x in p.read_text(encoding="utf-8").splitlines() if x and not x.startswith("#")] for p in pins]
     assert all(body == bodies[0] for body in bodies)
-    assert "redis==8.2.0" in bodies[0] and "pillow==13.0.0" in bodies[0]
+    assert "redis==5.3.1" in bodies[0] and "pillow==13.0.0" in bodies[0]
     assert not any(line.startswith("pymongo") for line in bodies[0])
 
 
