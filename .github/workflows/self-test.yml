@@ -25,7 +25,7 @@ jobs:
       # Templates are copied into repos that lint at 100 columns with the strict set; keep them clean there.
       - name: Template lint at repo settings (standards/logging, standards/resilience)
         run: >-
-          uv run --no-project --with ruff==0.15.12 sh -c
+          uv run --no-project --with ruff==0.17.6 sh -c
           "ruff format --check --line-length 100 standards/logging standards/resilience &&
           ruff check --line-length 100 --target-version py314
           --select E,F,W,I,N,UP,B,A,C4,SIM,S,ASYNC,RUF,PT,T20,DTZ,TID,PGH
