@@ -2,7 +2,8 @@
 
     web.Application(middlewares=[aiohttp_log_context])
 
-request_id comes from the `X-Request-ID` header when it is a short safe token, otherwise a new uuid4;
+request_id comes from the `X-Request-ID` header when it is a short safe token, otherwise a new
+uuid4;
 it is echoed back in the response header. The path is logged without its query string.
 """
 

@@ -2,7 +2,8 @@
 
     app.wsgi_app = WSGIRequestLogContext(app.wsgi_app)
 
-request_id comes from the `X-Request-ID` header when it is a short safe token, otherwise a new uuid4;
+request_id comes from the `X-Request-ID` header when it is a short safe token, otherwise a new
+uuid4;
 it is echoed back in the response header. The path is logged without its query string.
 """
 
@@ -37,7 +38,9 @@ class WSGIRequestLogContext:
     def __call__(self, environ: dict[str, Any], start_response: StartResponse) -> Iterable[bytes]:
         rid = request_id_from(environ.get("HTTP_X_REQUEST_ID"))
 
-        def start_with_id(status: str, headers: list[tuple[str, str]], exc_info: ExcInfo | None = None) -> Any:
+        def start_with_id(
+            status: str, headers: list[tuple[str, str]], exc_info: ExcInfo | None = None
+        ) -> Any:
             return start_response(status, [*headers, (REQUEST_ID_HEADER, rid)], exc_info)
 
         structlog.contextvars.clear_contextvars()
@@ -45,7 +48,8 @@ class WSGIRequestLogContext:
             request_id=rid, method=environ.get("REQUEST_METHOD"), path=environ.get("PATH_INFO")
         )
         try:
-            # Materialise the body inside the context so lines logged while it is produced keep request_id.
+            # Materialise the body inside the context so lines logged while it is produced keep
+            # request_id.
             return list(self.app(environ, start_with_id))
         finally:
             structlog.contextvars.clear_contextvars()

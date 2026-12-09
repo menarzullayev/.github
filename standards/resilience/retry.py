@@ -5,14 +5,18 @@
         await bot.send_message(chat_id, text)
 
 Rules:
-* only transient failures are retried: network errors, timeouts, HTTP 408/425/429/5xx, Telegram flood waits
+* only transient failures are retried: network errors, timeouts, HTTP 408/425/429/5xx, Telegram
+flood waits
   and server errors; a bad request, a forbidden chat or a validation error fails at once;
-* a Telegram flood wait (aiogram `TelegramRetryAfter.retry_after`, Kurigram `FloodWait.value`) is honoured,
+* a Telegram flood wait (aiogram `TelegramRetryAfter.retry_after`, Kurigram `FloodWait.value`) is
+honoured,
   up to `MAX_FLOOD_WAIT` seconds; a longer one is raised to the caller instead of blocking;
 * other waits grow exponentially with jitter, capped at `MAX_BACKOFF`;
 * attempts are bounded and the last exception is re-raised unchanged.
-Async callables only (every bot here is asyncio). No Telegram or HTTP library is imported: exceptions
-are recognised by their attributes and class names, so one policy serves aiogram, Kurigram, aiohttp and httpx.
+Async callables only (every bot here is asyncio). No Telegram or HTTP library is imported:
+exceptions
+are recognised by their attributes and class names, so one policy serves aiogram, Kurigram, aiohttp
+and httpx.
 """
 
 import asyncio
@@ -20,7 +24,13 @@ from collections.abc import Awaitable, Callable
 from typing import Any, TypeVar
 
 import structlog
-from tenacity import RetryCallState, retry, retry_if_exception, stop_after_attempt, wait_exponential_jitter
+from tenacity import (
+    RetryCallState,
+    retry,
+    retry_if_exception,
+    stop_after_attempt,
+    wait_exponential_jitter,
+)
 
 T = TypeVar("T")
 
@@ -60,7 +70,9 @@ def flood_wait_seconds(exc: BaseException) -> float | None:
 def http_status(exc: BaseException) -> int | None:
     status = getattr(exc, "status", None)  # aiohttp ClientResponseError
     if status is None:
-        status = getattr(getattr(exc, "response", None), "status_code", None)  # httpx HTTPStatusError
+        status = getattr(
+            getattr(exc, "response", None), "status_code", None
+        )  # httpx HTTPStatusError
     return status if isinstance(status, int) and not isinstance(status, bool) else None
 
 

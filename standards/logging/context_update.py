@@ -1,9 +1,11 @@
-"""Bind the update context for bots that handle raw Bot API updates (dicts) themselves (decision 0008.76).
+"""Bind the update context for bots that handle raw Bot API updates (dicts) themselves (decision
+0008.76).
 
     with update_log_context(raw_update, handler="dacha.on_update"):
         await handle(raw_update)
 
-Accepts a Bot API update dict ({"update_id": ..., "message": {...}}) or any object with the same attribute
+Accepts a Bot API update dict ({"update_id": ..., "message": {...}}) or any object with the same
+attribute
 names. Only numeric ids are bound: never username, phone or message text.
 """
 
@@ -44,7 +46,9 @@ def _id(obj: Any) -> int | None:
 
 def update_ids(update: Any) -> dict[str, Any]:
     """update_id, event_type, user_id and chat_id of a raw update (missing ones are None)."""
-    event_type, event = next(((k, _get(update, k)) for k in _EVENT_KEYS if _get(update, k) is not None), (None, None))
+    event_type, event = next(
+        ((k, _get(update, k)) for k in _EVENT_KEYS if _get(update, k) is not None), (None, None)
+    )
     user = None
     chat = None
     if event is not None:
@@ -52,7 +56,9 @@ def update_ids(update: Any) -> dict[str, Any]:
         chat = _get(event, "chat") or _get(_get(event, "message"), "chat")
     update_id = _get(update, "update_id")
     return {
-        "update_id": update_id if isinstance(update_id, int) and not isinstance(update_id, bool) else None,
+        "update_id": update_id
+        if isinstance(update_id, int) and not isinstance(update_id, bool)
+        else None,
         "event_type": event_type,
         "user_id": _id(user),
         "chat_id": _id(chat),

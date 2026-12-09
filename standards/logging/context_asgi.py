@@ -3,7 +3,8 @@
 ASGI (FastAPI, Starlette):  app.add_middleware(RequestLogContext)
 aiohttp services use context_aiohttp.py instead.
 
-request_id comes from the `X-Request-ID` header when it is a short safe token, otherwise a new uuid4;
+request_id comes from the `X-Request-ID` header when it is a short safe token, otherwise a new
+uuid4;
 it is echoed back in the response header. The path is logged without its query string.
 """
 
@@ -40,16 +41,23 @@ class RequestLogContext:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
-        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        headers = {
+            k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])
+        }
         rid = request_id_from(headers.get(REQUEST_ID_HEADER))
 
         async def send_with_id(message: Message) -> None:
             if message.get("type") == "http.response.start":
-                message["headers"] = [*message.get("headers", []), (REQUEST_ID_HEADER.encode(), rid.encode())]
+                message["headers"] = [
+                    *message.get("headers", []),
+                    (REQUEST_ID_HEADER.encode(), rid.encode()),
+                ]
             await send(message)
 
         structlog.contextvars.clear_contextvars()
-        structlog.contextvars.bind_contextvars(request_id=rid, method=scope.get("method"), path=scope.get("path"))
+        structlog.contextvars.bind_contextvars(
+            request_id=rid, method=scope.get("method"), path=scope.get("path")
+        )
         try:
             await self.app(scope, receive, send_with_id)
         finally:

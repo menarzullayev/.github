@@ -1,4 +1,5 @@
-"""Tests of the resilience template (decisions 0008.81, 0008.82). A project that copies the template keeps
+"""Tests of the resilience template (decisions 0008.81, 0008.82). A project that copies the template
+keeps
 these tests and changes only the imports below.
 """
 
@@ -72,7 +73,11 @@ async def test_transient_errors_are_retried_until_success(slept: list[float]) ->
 
 
 async def test_permanent_errors_fail_at_once(slept: list[float]) -> None:
-    for exc in (TelegramBadRequest("chat not found"), ClientResponseError(400), ValueError("bad input")):
+    for exc in (
+        TelegramBadRequest("chat not found"),
+        ClientResponseError(400),
+        ValueError("bad input"),
+    ):
         call, calls = flaky([exc])
         with pytest.raises(type(exc)):
             await external_retry(sleep=fake_sleep(slept))(call)()
@@ -109,7 +114,9 @@ def test_flood_wait_parsing_never_invents_a_wait(seconds: int) -> None:
 
 @given(st.integers(min_value=100, max_value=599))
 def test_only_listed_http_statuses_are_transient(status: int) -> None:
-    assert is_transient(ClientResponseError(status)) == (status in {408, 425, 429, 500, 502, 503, 504})
+    assert is_transient(ClientResponseError(status)) == (
+        status in {408, 425, 429, 500, 502, 503, 504}
+    )
 
 
 async def test_limiter_spaces_sends_to_one_chat() -> None:
