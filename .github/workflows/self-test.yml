@@ -26,16 +26,32 @@ jobs:
       - name: Template lint at repo settings (standards/logging, standards/resilience)
         run: >-
           uv run --no-project --with ruff==0.17.6 sh -c
-          "ruff format --check --line-length 100 standards/logging standards/resilience &&
+          "ruff format --check --line-length 100 standards/logging standards/resilience standards/testing &&
           ruff check --line-length 100 --target-version py314
           --select E,F,W,I,N,UP,B,A,C4,SIM,S,ASYNC,RUF,PT,T20,DTZ,TID,PGH
           --per-file-ignores '*/tests/*:S101' --per-file-ignores '*/tests/*:N818'
-          standards/logging standards/resilience"
+          standards/logging standards/resilience standards/testing"
       - name: Logging template tests (standards/logging)
         run: >-
           uv run --no-project --with structlog==26.1.0 --with aiogram==3.34.0 --with aiohttp==3.14.5
           --with pytest==9.2.0 --with pytest-asyncio==1.5.0 --with mypy==2.4.1
           sh -c "mypy --strict standards/logging/ && python -m pytest standards/logging/tests -q -c standards/logging/tests/pytest.ini"
+
+      - name: "Testing template: mypy --strict and the DB fixture self-test (standards/testing, 0008.102/105)"
+        run: >-
+          uv run --no-project --with "sqlalchemy[asyncio]==2.1.10" --with aiosqlite==0.22.1
+          --with pytest==9.2.0 --with pytest-asyncio==1.5.0 --with mypy==2.4.1
+          sh -c "cd standards/testing && mypy --strict db_marker.py db_fixtures.py tests &&
+          python -m pytest tests -q -c tests/pytest.ini -p no:cacheprovider"
+      - name: Dependabot template parses and keeps the group rules (0008.107)
+        run: >-
+          uv run --no-project --with pyyaml==6.0.2 python -c
+          "import yaml; d = yaml.safe_load(open('standards/dependabot.yml'));
+          eco = {u['package-ecosystem'] for u in d['updates']};
+          assert d['version'] == 2 and {'uv', 'github-actions', 'npm'} <= eco, eco;
+          assert all(u.get('groups') and all(g['update-types'] == ['minor', 'patch'] for g in u['groups'].values())
+          for u in d['updates']), 'every ecosystem needs one minor+patch group';
+          print('dependabot ok:', sorted(eco))"
 
   # The behaviour older callers rely on (no lockfile of the new standard) must keep working.
   fixtures:
