@@ -125,7 +125,11 @@ def test_db_matrix_input() -> None:
     servers = text[text.index("- name: Database servers for the matrix"):text.index("- name: Database matrix")]
     assert "postgres:18-alpine" in servers and "mysql:8.4" in servers and "seq 1 90" in servers
     assert "exit 1" not in servers and "return 1" in servers
-    assert 'default: "v1.10"' in text
+    assert 'default: "v1.11"' in text
+    # 0008.102: db-matrix-marker is off by default; on, only the server legs get -m db.
+    marker = text[text.index("      db-matrix-marker:"):text.index("      docker-check:")]
+    assert "default: false" in marker
+    assert 'MARK_DB" = true' in matrix and '"$name" != sqlite' in matrix and "-m db" in matrix
     deptry = text[text.index("      deptry:"):text.index("      license-allowlist:")]
     assert "default: true" in deptry
 
