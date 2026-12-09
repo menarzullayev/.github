@@ -14,7 +14,7 @@ on errors raised before Telegram accepted it, which is what the transient list c
 ## Test rules (every Python project)
 
 1. Dev dependencies (`[dependency-groups] dev`): `hypothesis`, `pytest-socket`, `time-machine` (required by
-   `check_versions.py` from v1.10); `aioresponses` when the code uses aiohttp as a client, `respx` when it uses httpx.
+   `check_versions.py` from v1.10); `respx` when the code uses httpx as a client (aiohttp clients need nothing extra).
 2. `pyproject.toml`:
 
    ```toml
@@ -41,4 +41,7 @@ on errors raised before Telegram accepted it, which is what the transient list c
    deep-link encoding: at least one `@given` test per such function.
 4. Time (0008.85): tests move the clock with `time_machine.travel(...)` (fixture `time_machine`) instead of
    `asyncio.sleep` / `time.sleep`; code reads time through `datetime.now(UTC)` or an injected clock.
-5. HTTP mocks (0008.84): `aioresponses()` for aiohttp clients, `respx.mock` for httpx clients; never a real URL.
+5. HTTP mocks (0008.84, 0008.110): aiohttp clients talk to a local `aiohttp.test_utils.TestServer` (an
+   `aiohttp.web.Application` on 127.0.0.1, allowed by pytest-socket); httpx clients use `respx.mock`; never a real URL.
+   `aioresponses` is not used: 0.7.9, its latest release, fails on aiohttp 3.14.5 (`ClientResponse.__init__()` lacks
+   `stream_writer`, checked 2026-12-09); revisit when a compatible release ships.
