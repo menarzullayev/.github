@@ -1,4 +1,5 @@
-"""Tests of the logging template (decisions 0008.75-0008.79). A project that copies the template keeps
+"""Tests of the logging template (decisions 0008.75-0008.79). A project that copies the template
+keeps
 the tests it needs and changes only the imports below.
 
 Run: uv run --no-project --with structlog==26.1.0 --with aiogram==3.34.0 --with aiohttp==3.14.5
@@ -51,7 +52,9 @@ def test_structlog_line_is_json_with_required_keys(buf: io.StringIO) -> None:
 
 
 def test_stdlib_line_goes_through_the_same_chain(buf: io.StringIO) -> None:
-    logging.getLogger("aiogram.dispatcher").warning("polling %s", "stopped", extra={"api_key": FAKE_SECRET})
+    logging.getLogger("aiogram.dispatcher").warning(
+        "polling %s", "stopped", extra={"api_key": FAKE_SECRET}
+    )
     (line,) = lines(buf)
     assert line["event"] == "polling stopped"
     assert line["level"] == "warning"
@@ -177,7 +180,9 @@ async def test_kurigram_wrapper_binds_ids_and_handler() -> None:
         seen.update(structlog.contextvars.get_contextvars())
         return "ok"
 
-    query = SimpleNamespace(id=3, from_user=SimpleNamespace(id=7), message=SimpleNamespace(chat=SimpleNamespace(id=9)))
+    query = SimpleNamespace(
+        id=3, from_user=SimpleNamespace(id=7), message=SimpleNamespace(chat=SimpleNamespace(id=9))
+    )
     assert await on_callback(object(), query) == "ok"
     assert (seen["update_id"], seen["user_id"], seen["chat_id"]) == (3, 7, 9)
     assert seen["handler"].endswith("on_callback")
@@ -198,7 +203,12 @@ async def test_asgi_middleware_binds_request_id() -> None:
     async def receive() -> dict[str, Any]:
         return {"type": "http.request"}
 
-    scope = {"type": "http", "method": "GET", "path": "/health", "headers": [(b"x-request-id", b"abc-1")]}
+    scope = {
+        "type": "http",
+        "method": "GET",
+        "path": "/health",
+        "headers": [(b"x-request-id", b"abc-1")],
+    }
     await RequestLogContext(app)(scope, receive, send)
     assert (seen["request_id"], seen["method"], seen["path"]) == ("abc-1", "GET", "/health")
     assert (b"x-request-id", b"abc-1") in sent[0]["headers"]
@@ -251,18 +261,47 @@ def test_wsgi_middleware_binds_request_id_and_echoes_it() -> None:
 
 
 def test_raw_update_ids_for_message_and_callback() -> None:
-    message = {"update_id": 11, "message": {"message_id": 1, "from": {"id": 7}, "chat": {"id": -100}, "text": "hi"}}
-    assert update_ids(message) == {"update_id": 11, "event_type": "message", "user_id": 7, "chat_id": -100}
-    callback = {"update_id": 12, "callback_query": {"id": "q", "from": {"id": 8}, "message": {"chat": {"id": 9}}}}
-    assert update_ids(callback) == {"update_id": 12, "event_type": "callback_query", "user_id": 8, "chat_id": 9}
-    assert update_ids({"update_id": True}) == {"update_id": None, "event_type": None, "user_id": None, "chat_id": None}
+    message = {
+        "update_id": 11,
+        "message": {"message_id": 1, "from": {"id": 7}, "chat": {"id": -100}, "text": "hi"},
+    }
+    assert update_ids(message) == {
+        "update_id": 11,
+        "event_type": "message",
+        "user_id": 7,
+        "chat_id": -100,
+    }
+    callback = {
+        "update_id": 12,
+        "callback_query": {"id": "q", "from": {"id": 8}, "message": {"chat": {"id": 9}}},
+    }
+    assert update_ids(callback) == {
+        "update_id": 12,
+        "event_type": "callback_query",
+        "user_id": 8,
+        "chat_id": 9,
+    }
+    assert update_ids({"update_id": True}) == {
+        "update_id": None,
+        "event_type": None,
+        "user_id": None,
+        "chat_id": None,
+    }
 
 
 def test_raw_update_context_binds_and_clears(buf: io.StringIO) -> None:
-    update = {"update_id": 5, "message": {"from": {"id": 7, "username": "secret_name"}, "chat": {"id": 9}}}
+    update = {
+        "update_id": 5,
+        "message": {"from": {"id": 7, "username": "secret_name"}, "chat": {"id": 9}},
+    }
     with update_log_context(update, handler="dacha.on_update"):
         structlog.get_logger("bot").info("handled")
     (line,) = lines(buf)
-    assert (line["update_id"], line["user_id"], line["chat_id"], line["handler"]) == (5, 7, 9, "dacha.on_update")
+    assert (line["update_id"], line["user_id"], line["chat_id"], line["handler"]) == (
+        5,
+        7,
+        9,
+        "dacha.on_update",
+    )
     assert "secret_name" not in buf.getvalue()
     assert structlog.contextvars.get_contextvars() == {}

@@ -5,13 +5,18 @@
         async with limiter.slot(chat_id):
             await bot.send_message(chat_id, text)
 
-Telegram's published limits: about 30 messages per second overall, 1 message per second to one private
-chat, 20 messages per minute to one group or channel. The defaults stay under them (25/s, 1/s, 20/min).
-A group or channel has a negative chat id. Per-chat limiters are kept for the most recent `max_chats`
+Telegram's published limits: about 30 messages per second overall, 1 message per second to one
+private
+chat, 20 messages per minute to one group or channel. The defaults stay under them (25/s, 1/s,
+20/min).
+A group or channel has a negative chat id. Per-chat limiters are kept for the most recent
+`max_chats`
 chats only, so a long broadcast does not grow memory without bound.
 
-For another API quota use aiolimiter directly: `openai_limit = AsyncLimiter(max_rate=50, time_period=60)`
-and `async with openai_limit: ...`. Retries after a flood signal stay with `external_retry` (0008.81).
+For another API quota use aiolimiter directly: `openai_limit = AsyncLimiter(max_rate=50,
+time_period=60)`
+and `async with openai_limit: ...`. Retries after a flood signal stay with `external_retry`
+(0008.81).
 """
 
 from collections import OrderedDict
@@ -40,7 +45,9 @@ class TelegramSendLimiter:
         limiter = self._chats.get(chat_id)
         if limiter is None:
             limiter = (
-                AsyncLimiter(self._group_rate, 60) if chat_id < 0 else AsyncLimiter(self._private_rate, 1)
+                AsyncLimiter(self._group_rate, 60)
+                if chat_id < 0
+                else AsyncLimiter(self._private_rate, 1)
             )
             self._chats[chat_id] = limiter
             if len(self._chats) > self._max_chats:
