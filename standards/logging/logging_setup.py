@@ -108,4 +108,9 @@ def configure_logging(level: str = "INFO", *, log_format: str | None = None, str
     handler.setFormatter(formatter)
     root = logging.getLogger()
     root.handlers[:] = [handler]
-    root.setLevel(level.upper())
+    # A bad LOG_LEVEL must not crash-loop a bot under supervisor/systemd: fall back to INFO and say so once.
+    name = level.upper()
+    valid = isinstance(logging.getLevelName(name), int)
+    root.setLevel(name if valid else logging.INFO)
+    if not valid:
+        structlog.get_logger(__name__).warning("log_level_invalid", given=level, used="INFO")
