@@ -443,7 +443,8 @@ jobs:
                 done
               fi
               if [ "$RUN_TESTS" = true ]; then
-                export PYTEST_ADDOPTS="--import-mode=importlib --strict-markers --cov=$COVERAGE_SOURCE --cov-report=term --cov-report=xml:$RUNNER_TEMP/coverage.xml"
+                covs=""; for src in $COVERAGE_SOURCE; do covs="$covs --cov=$src"; done  # one --cov per source
+                export PYTEST_ADDOPTS="--import-mode=importlib --strict-markers$covs --cov-report=term --cov-report=xml:$RUNNER_TEMP/coverage.xml"
                 source .venv/bin/activate
                 test_cmd="$TEST_COMMAND"
                 # Server legs run only the db-marked tests when db-matrix-marker is on (0008.102).
@@ -474,7 +475,8 @@ jobs:
           TEST_COMMAND: ${{ inputs.test-command }}
           COVERAGE_SOURCE: ${{ inputs.coverage-source }}
         run: |
-          export PYTEST_ADDOPTS="--import-mode=importlib --strict-markers --cov=$COVERAGE_SOURCE --cov-report=term --cov-report=xml:$RUNNER_TEMP/coverage.xml"
+          covs=""; for src in $COVERAGE_SOURCE; do covs="$covs --cov=$src"; done  # one --cov per source
+          export PYTEST_ADDOPTS="--import-mode=importlib --strict-markers$covs --cov-report=term --cov-report=xml:$RUNNER_TEMP/coverage.xml"
           source .venv/bin/activate
           bash -c "$TEST_COMMAND"
 

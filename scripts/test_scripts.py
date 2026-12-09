@@ -134,6 +134,25 @@ def test_db_matrix_input() -> None:
     assert "default: true" in deptry
 
 
+def test_coverage_sources_split() -> None:
+    # "apps packages" must give one --cov per source; a raw $COVERAGE_SOURCE leaked "packages" into
+    # PYTEST_ADDOPTS as a test path, so pytest ran only that directory (tulporgo, 2026-12-09).
+    import os
+    import shutil
+    import subprocess
+
+    text = (Path(__file__).parent.parent / ".github" / "workflows" / "ci-python.yml").read_text(encoding="utf-8")
+    assert "--cov=$COVERAGE_SOURCE" not in text
+    lines = [line.strip() for line in text.splitlines() if "for src in $COVERAGE_SOURCE" in line]
+    assert len(lines) == 2, lines
+    script = lines[0].split("  #")[0] + '; printf "%s" "$covs"'
+    bash = shutil.which("bash") or "bash"  # on Windows a bare "bash" starts WSL, not Git Bash
+    out = subprocess.run([bash, "-c", script], env={**os.environ, "COVERAGE_SOURCE": "apps packages"},
+                         capture_output=True, text=True, check=True).stdout
+    assert out == " --cov=apps --cov=packages", out
+    print("test_coverage_sources_split: OK")
+
+
 def test_constraints_mirror() -> None:
     # Both copies of the version policy pin the same versions; the header lines may differ.
     root = Path(__file__).parent.parent
@@ -173,6 +192,7 @@ if __name__ == "__main__":
     print("test_redis_input: OK")
     test_db_matrix_input()
     print("test_db_matrix_input: OK")
+    test_coverage_sources_split()
     test_constraints_mirror()
     print("test_constraints_mirror: OK")
     for test in (test_fluent, test_required, test_licences, test_pnpm, test_docker):
